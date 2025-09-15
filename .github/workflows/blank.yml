@@ -1,0 +1,44 @@
+name: Ubuntu Desktop + Cloud Tunnel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Docker
+        run: |
+          sudo apt update
+          sudo apt install -y docker.io jq curl
+
+      - name: Run Ubuntu Desktop container
+        run: |
+          docker run -d --name ubuntu-desktop \
+            --platform=linux/amd64 \
+            -p 6080:6080 \
+            akarita/docker-ubuntu-desktop
+
+      - name: Install ngrok
+        run: |
+          curl -s https://ngrok-agent.s3.amazonaws.com/ngrok.asc | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null
+          echo "deb https://ngrok-agent.s3.amazonaws.com buster main" | sudo tee /etc/apt/sources.list.d/ngrok.list
+          sudo apt update
+          sudo apt install -y ngrok
+
+      - name: Start ngrok tunnel
+        env:
+          NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
+        run: |
+          ngrok authtoken $NGROK_AUTHTOKEN
+          nohup ngrok http 6080 &
+
+      - name: Show tunnel URL
+        run: |
+          sleep 5
+          curl --silent http://127.0.0.1:4040/api/tunnels | jq -r '.tunnels[0].public_url'
+
+      - name: Keep workflow alive (simulate 24/7)
+        run: |
+          echo "Workflow will stay alive for 6 hours max..."
+          sleep 21600
